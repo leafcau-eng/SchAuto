@@ -54,7 +54,11 @@ type UpdatableEntityColumns = Omit<
  */
 @Service()
 export class ExecutionPersistence {
-	private s3Store: ExecutionDataStore | undefined;
+	/**
+	 * Execution data stores keyed by storage location. `db` and `fs` are always
+	 * available. `s3` and `az` are registered at startup only when configured.
+	 */
+	private readonly stores = new Map<ExecutionDataStorageLocation, ExecutionDataStore>();
 
 	constructor(
 		private readonly executionRepository: ExecutionRepository,
@@ -66,10 +70,14 @@ export class ExecutionPersistence {
 		private readonly databaseConfig: DatabaseConfig,
 		private readonly errorReporter: ErrorReporter,
 		private readonly eventService: EventService,
-	) {}
+	) {
+		this.stores.set('db', dbStore);
+		this.stores.set('fs', fsStore);
+	}
 
-	setS3Store(store: ExecutionDataStore) {
-		this.s3Store = store;
+	/** Register a lazily-loaded external store (e.g. `s3`, `az`) at startup. */
+	registerStore(location: ExecutionDataStorageLocation, store: ExecutionDataStore) {
+		this.stores.set(location, store);
 	}
 
 	/**
@@ -601,21 +609,13 @@ export class ExecutionPersistence {
 	}
 
 	private getStoreFor(location: ExecutionDataStorageLocation): ExecutionDataStore {
-		switch (location) {
-			case 'db':
-				return this.dbStore;
-			case 'fs':
-				return this.fsStore;
-			case 's3':
-				if (!this.s3Store) {
-					throw new UnexpectedError(
-						'Execution data is stored on S3 but the S3 store is not initialized. Check that S3 is configured.',
-					);
-				}
-				return this.s3Store;
+		const store = this.stores.get(location);
+		if (!store) {
+			throw new UnexpectedError(
+				`Execution data is stored on '${location}' but that store is not initialized. Check that it is configured.`,
+			);
 		}
-		const _exhaustive: never = location;
-		throw new Error(`Unknown storage location: ${String(_exhaustive)}`);
+		return store;
 	}
 
 	private toWorkflowSnapshot(

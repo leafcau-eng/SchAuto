@@ -1674,7 +1674,7 @@ describe('ExecutionPersistence', () => {
 
 		it('writes via the registered S3 store on create with `storedAt: s3`', async () => {
 			const executionPersistence = createPersistenceService('s3');
-			executionPersistence.setS3Store(s3Store);
+			executionPersistence.registerStore('s3', s3Store);
 			const mockTx = createMockTransaction();
 			executionRepository.manager.transaction = createMockTx(mockTx);
 
@@ -1696,7 +1696,7 @@ describe('ExecutionPersistence', () => {
 
 		it('reads via the registered S3 store on findSingleExecution', async () => {
 			const executionPersistence = createPersistenceService('s3');
-			executionPersistence.setS3Store(s3Store);
+			executionPersistence.registerStore('s3', s3Store);
 			executionRepository.findOne.mockResolvedValue(s3Entity());
 			s3Store.read.mockResolvedValue(bundle);
 
@@ -1712,7 +1712,7 @@ describe('ExecutionPersistence', () => {
 
 		it('soft-fails a missing s3 bundle like db (report + undefined), unlike fs (throw)', async () => {
 			const executionPersistence = createPersistenceService('s3');
-			executionPersistence.setS3Store(s3Store);
+			executionPersistence.registerStore('s3', s3Store);
 			const entity = s3Entity();
 			executionRepository.findOne.mockResolvedValue(entity);
 			s3Store.read.mockResolvedValue(null);
@@ -1727,7 +1727,7 @@ describe('ExecutionPersistence', () => {
 
 		it('partitions a multi-read to the S3 store', async () => {
 			const executionPersistence = createPersistenceService('s3');
-			executionPersistence.setS3Store(s3Store);
+			executionPersistence.registerStore('s3', s3Store);
 			executionRepository.find.mockResolvedValue([s3Entity('a'), s3Entity('b')]);
 			s3Store.readMany.mockResolvedValue(
 				new Map([

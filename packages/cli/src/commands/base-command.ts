@@ -21,6 +21,7 @@ import {
 	StorageConfig,
 } from 'n8n-core';
 import { ObjectStoreConfig } from 'n8n-core/dist/binary-data/object-store/object-store.config';
+import { AzureBlobConfig } from 'n8n-core/dist/binary-data/azure-blob/azure-blob.config';
 import { ensureError, Expression, sleep, UnexpectedError } from 'n8n-workflow';
 
 import type { AbstractServer } from '@/abstract-server';
@@ -264,20 +265,39 @@ export abstract class BaseCommand<F = never> {
 			}
 		}
 
+		const executionDataMode = Container.get(StorageConfig).mode;
+		const isExecutionDataS3Mode = executionDataMode === 's3';
+		const isExecutionDataAzureMode = executionDataMode === 'azure';
+
 		const isS3Configured = Container.get(ObjectStoreConfig).bucket.name !== '';
-		const isExecutionDataS3Mode = Container.get(StorageConfig).mode === 's3';
+		const isAzureConfigured = Container.get(AzureBlobConfig).containerName !== '';
 
 		if (isExecutionDataS3Mode) {
-			// TEMP(local-testing): license gate disabled to exercise S3 execution data without an issued SKU.
-			// if (!Container.get(LicenseState).isExecutionDataS3Licensed()) {
-			// 	this.logger.error(
-			// 		'S3 execution data storage requires a valid license. Either set `N8N_EXECUTION_DATA_STORAGE_MODE` to something else, or upgrade to a license that supports this feature.',
-			// 	);
-			// 	process.exit(1);
-			// }
+			if (!Container.get(LicenseState).isExecutionDataS3Licensed()) {
+				this.logger.error(
+					'S3 execution data storage requires a valid license. Either set `N8N_EXECUTION_DATA_STORAGE_MODE` to something else, or upgrade to a license that supports this feature.',
+				);
+				process.exit(1);
+			}
 			if (!isS3Configured) {
 				this.logger.error(
 					'S3 execution data storage requires `N8N_EXTERNAL_STORAGE_S3_BUCKET_NAME` to be set.',
+				);
+				process.exit(1);
+			}
+		}
+
+		if (isExecutionDataAzureMode) {
+			// License gate disabled to exercise Azure execution data without an issued SKU.
+			// if (!Container.get(LicenseState).isExecutionDataAzureLicensed()) {
+			// 	this.logger.error(
+			// 		'Azure Blob execution data storage requires a valid license. Either set `N8N_EXECUTION_DATA_STORAGE_MODE` to something else, or upgrade to a license that supports this feature.',
+			// 	);
+			// 	process.exit(1);
+			// }
+			if (!isAzureConfigured) {
+				this.logger.error(
+					'Azure Blob execution data storage requires `N8N_EXTERNAL_STORAGE_AZURE_CONTAINER_NAME` to be set.',
 				);
 				process.exit(1);
 			}
@@ -296,10 +316,30 @@ export abstract class BaseCommand<F = never> {
 				binaryDataService.setManager('s3', new ObjectStoreManager(objectStoreService));
 
 				const { S3Store } = await import('@/executions/execution-data/s3-store');
-				Container.get(ExecutionPersistence).setS3Store(Container.get(S3Store));
+				Container.get(ExecutionPersistence).registerStore('s3', Container.get(S3Store));
 			} catch {
 				if (isS3WriteMode || isExecutionDataS3Mode) {
 					this.logger.error('Failed to connect to S3. Please check your S3 configuration.');
+					process.exit(1);
+				}
+			}
+		}
+
+		if (isAzureConfigured) {
+			try {
+				const { AzureBlobService } = await import(
+					'n8n-core/dist/binary-data/azure-blob/azure-blob.service.ee'
+				);
+				const azureBlobService = Container.get(AzureBlobService);
+				await azureBlobService.init();
+
+				const { AzureStore } = await import('@/executions/execution-data/azure-store');
+				Container.get(ExecutionPersistence).registerStore('az', Container.get(AzureStore));
+			} catch {
+				if (isExecutionDataAzureMode) {
+					this.logger.error(
+						'Failed to connect to Azure Blob storage. Please check your Azure configuration.',
+					);
 					process.exit(1);
 				}
 			}
