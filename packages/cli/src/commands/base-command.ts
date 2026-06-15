@@ -266,14 +266,14 @@ export abstract class BaseCommand<F = never> {
 		}
 
 		const executionDataMode = Container.get(StorageConfig).mode;
-		const isExecutionDataS3Mode = executionDataMode === 's3';
-		const isExecutionDataAzureMode = executionDataMode === 'azure';
-
 		const isS3Configured = Container.get(ObjectStoreConfig).bucket.name !== '';
 		const isAzureConfigured = Container.get(AzureBlobConfig).containerName !== '';
+		const isExecutionDataS3Mode = executionDataMode === 's3';
+		const isExecutionDataAzureMode = executionDataMode === 'azure';
+		const isExecutionDataS3Licensed = Container.get(LicenseState).isExecutionDataS3Licensed();
 
 		if (isExecutionDataS3Mode) {
-			if (!Container.get(LicenseState).isExecutionDataS3Licensed()) {
+			if (!isExecutionDataS3Licensed) {
 				this.logger.error(
 					'S3 execution data storage requires a valid license. Either set `N8N_EXECUTION_DATA_STORAGE_MODE` to something else, or upgrade to a license that supports this feature.',
 				);
@@ -303,25 +303,18 @@ export abstract class BaseCommand<F = never> {
 			}
 		}
 
-		if (isS3Configured) {
-			try {
-				const { ObjectStoreService } = await import(
-					'n8n-core/dist/binary-data/object-store/object-store.service.ee'
-				);
-				const objectStoreService = Container.get(ObjectStoreService);
-				await objectStoreService.init();
+		try {
+			const objectStoreService = await this.initObjectStoreIfConfigured();
+			if (objectStoreService) {
 				const { ObjectStoreManager } = await import(
 					'n8n-core/dist/binary-data/object-store.manager'
 				);
 				binaryDataService.setManager('s3', new ObjectStoreManager(objectStoreService));
-
-				const { S3Store } = await import('@/executions/execution-data/s3-store');
-				Container.get(ExecutionPersistence).registerStore('s3', Container.get(S3Store));
-			} catch {
-				if (isS3WriteMode || isExecutionDataS3Mode) {
-					this.logger.error('Failed to connect to S3. Please check your S3 configuration.');
-					process.exit(1);
-				}
+			}
+		} catch {
+			if (isS3WriteMode || isExecutionDataS3Mode) {
+				this.logger.error('Failed to connect to S3. Please check your S3 configuration.');
+				process.exit(1);
 			}
 		}
 
@@ -333,8 +326,8 @@ export abstract class BaseCommand<F = never> {
 				const azureBlobService = Container.get(AzureBlobService);
 				await azureBlobService.init();
 
-				const { AzureStore } = await import('@/executions/execution-data/azure-store');
-				Container.get(ExecutionPersistence).registerStore('az', Container.get(AzureStore));
+				const { AzureStore } = await import('@/executions/execution-data/azure-store.ee');
+				Container.get(ExecutionPersistence).setAzStore(Container.get(AzureStore));
 			} catch {
 				if (isExecutionDataAzureMode) {
 					this.logger.error(
@@ -346,6 +339,21 @@ export abstract class BaseCommand<F = never> {
 		}
 
 		await binaryDataService.init();
+	}
+
+	protected async initObjectStoreIfConfigured() {
+		if (Container.get(ObjectStoreConfig).bucket.name === '') return undefined;
+
+		const { ObjectStoreService } = await import(
+			'n8n-core/dist/binary-data/object-store/object-store.service.ee'
+		);
+		const objectStoreService = Container.get(ObjectStoreService);
+		await objectStoreService.init();
+
+		const { S3Store } = await import('@/executions/execution-data/s3-store.ee');
+		Container.get(ExecutionPersistence).setS3Store(Container.get(S3Store));
+
+		return objectStoreService;
 	}
 
 	protected async initDataDeduplicationService() {
