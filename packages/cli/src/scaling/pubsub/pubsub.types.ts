@@ -70,6 +70,7 @@ export namespace PubSub {
 		export type AgentChatIntegrationChanged = ToCommand<'agent-chat-integration-changed'>;
 		export type AgentChatSubscriptionChanged = ToCommand<'agent-chat-subscription-changed'>;
 		export type AgentConfigChanged = ToCommand<'agent-config-changed'>;
+		export type AgentStreamAbort = ToCommand<'agent-stream-abort'>;
 		export type AgentTasksChanged = ToCommand<'agent-tasks-changed'>;
 		export type RedactionFloorChanged = ToCommand<'redaction-floor-changed'>;
 	}
@@ -106,6 +107,7 @@ export namespace PubSub {
 		| Commands.AgentChatIntegrationChanged
 		| Commands.AgentChatSubscriptionChanged
 		| Commands.AgentConfigChanged
+		| Commands.AgentStreamAbort
 		| Commands.AgentTasksChanged
 		| Commands.RedactionFloorChanged;
 
