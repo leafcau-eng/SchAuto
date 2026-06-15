@@ -208,3 +208,5 @@ minimumReleaseAge: 4320
 minimumReleaseAgeExclude:
   - '@n8n/*'
   - '@n8n_io/*'
+  - '@langchain/weaviate'
+  - 'weaviate-client'
